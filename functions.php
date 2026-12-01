@@ -2570,3 +2570,65 @@ function clo_megamenu_ultramodern_css(): void {
 	</style>
 	<?php
 }
+
+// ─── MIGRATION CATÉGORIES PACKS REVENDEURS (one-shot) ────────────────────────
+// Supprime cette fonction après l'avoir fait tourner une fois.
+add_action( 'admin_init', 'clo_migrate_pack_categories' );
+function clo_migrate_pack_categories(): void {
+	if ( get_option( 'clo_pack_cats_v2' ) ) return;
+
+	$upsert = function ( string $name, string $slug, int $parent ): int {
+		$t = get_term_by( 'slug', $slug, 'product_cat' );
+		if ( ! $t ) {
+			$t = get_term_by( 'name', $name, 'product_cat' );
+		}
+		if ( $t ) {
+			wp_update_term( $t->term_id, 'product_cat', [ 'parent' => $parent ] );
+			return (int) $t->term_id;
+		}
+		$r = wp_insert_term( $name, 'product_cat', [ 'slug' => $slug, 'parent' => $parent ] );
+		return is_wp_error( $r ) ? 0 : (int) $r['term_id'];
+	};
+
+	// 1. PACKS REVENDEURS — top level
+	$top = $upsert( 'Packs Revendeurs', 'packs-revendeurs', 0 );
+	if ( ! $top ) return;
+
+	// 2. INTENSE
+	$intense = $upsert( 'Intense', 'pack-revendeur-intense', $top );
+	if ( $intense ) {
+		$upsert( 'Packs Parfums Intense', 'packs-parfums-intense', $intense );
+		$upsert( 'Packs Spray Intense',   'packs-spray-intense',   $intense );
+	}
+
+	// 3. POWER
+	$power = $upsert( 'Power', 'pack-revendeur-power', $top );
+	if ( $power ) {
+		$upsert( 'Packs Parfums Power', 'packs-parfums-power', $power );
+	}
+
+	// 4. ORIGINAL — déplace les sous-catégories existantes ici
+	$original = $upsert( 'Original', 'pack-revendeur-original', $top );
+	if ( $original ) {
+		$existing = [
+			'packs-gels-douche'       => 'Packs Gels Douche',
+			'packs-brumes'            => 'Packs Brumes',
+			'packs-parfums'           => 'Packs Parfums',
+			'packs-sprays-dinterieur' => "Packs Sprays d'Intérieur",
+			'packs-diffuseur-voiture' => 'Packs Diffuseur Voiture',
+		];
+		foreach ( $existing as $slug => $name ) {
+			$t = get_term_by( 'slug', $slug, 'product_cat' );
+			if ( ! $t ) {
+				$t = get_term_by( 'name', $name, 'product_cat' );
+			}
+			if ( $t ) {
+				wp_update_term( $t->term_id, 'product_cat', [ 'parent' => $original ] );
+			} else {
+				wp_insert_term( $name, 'product_cat', [ 'slug' => $slug, 'parent' => $original ] );
+			}
+		}
+	}
+
+	update_option( 'clo_pack_cats_v2', 1 );
+}

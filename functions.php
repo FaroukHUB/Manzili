@@ -2567,8 +2567,46 @@ function clo_megamenu_ultramodern_css(): void {
 			font-size: 14px !important;
 		}
 	}
+	/* ── Badge de collection ────────────────────────────────────── */
+	#main-nav .clo-badge {
+		display: inline-flex;
+		margin: 14px 20px 4px;
+		font-size: 8px;
+		font-weight: 800;
+		letter-spacing: .18em;
+		text-transform: uppercase;
+		color: #0d0d0d;
+		background: #c9a04a;
+		padding: 3px 8px;
+		border-radius: 2px;
+	}
 	</style>
 	<?php
+}
+
+// ─── BADGES MEGA MENU (injection JS) ─────────────────────────────────────────
+add_action( 'wp_footer', 'clo_megamenu_badges_js', 20 );
+function clo_megamenu_badges_js(): void {
+    ?>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        var badges = { 'original': 'Original', 'intense': 'Intense', 'power': 'Power' };
+        document.querySelectorAll('#main-nav .nav-dropdown-col').forEach(function (col) {
+            if (col.querySelector('.clo-badge')) return;
+            var link = col.querySelector('a');
+            if (!link) return;
+            var key = link.textContent.trim().toLowerCase();
+            Object.keys(badges).forEach(function (k) {
+                if (key.indexOf(k) === -1) return;
+                var badge = document.createElement('span');
+                badge.className = 'clo-badge';
+                badge.textContent = badges[k];
+                col.insertBefore(badge, col.firstChild);
+            });
+        });
+    });
+    </script>
+    <?php
 }
 
 

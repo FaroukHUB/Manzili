@@ -2571,85 +2571,78 @@ function clo_megamenu_ultramodern_css(): void {
 	<?php
 }
 
-// ─── ASSIGNATION PRODUITS → SOUS-CATÉGORIES PACKS (ONE-SHOT) ─────────────────
-add_action( 'admin_init', 'clo_assign_pack_subcats_v1' );
-function clo_assign_pack_subcats_v1(): void {
-    if ( get_option( 'clo_pack_assign_v1' ) ) return;
+// ─── ASSIGNATION PRODUITS → SOUS-CATÉGORIES PACKS (ONE-SHOT v2) ──────────────
+add_action( 'admin_init', 'clo_assign_pack_subcats_v2' );
+function clo_assign_pack_subcats_v2(): void {
+    if ( get_option( 'clo_pack_assign_v2' ) ) return;
     if ( ! current_user_can( 'manage_options' ) ) return;
 
-    // ── Récupération des termes ───────────────────────────────────────────────
-    $cats = [
+    $cats = array(
         'intense_parent'  => get_term_by( 'slug', 'pack-revendeur-intense',  'product_cat' ),
         'intense_parfums' => get_term_by( 'slug', 'packs-parfums-intense',   'product_cat' ),
         'intense_spray'   => get_term_by( 'slug', 'packs-spray-intense',     'product_cat' ),
         'power_parent'    => get_term_by( 'slug', 'pack-revendeur-power',    'product_cat' ),
         'power_parfums'   => get_term_by( 'slug', 'packs-parfums-power',     'product_cat' ),
-    ];
+    );
 
     foreach ( $cats as $key => $term ) {
         if ( ! $term ) {
-            update_option( 'clo_pack_assign_v1', 'ERREUR: catégorie manquante — ' . $key );
+            update_option( 'clo_pack_assign_v2', 'ERREUR cat manquante: ' . $key );
             return;
         }
     }
 
-    $log = [];
+    $log = array();
 
-    // ── Produits INTENSE → sous-catégorie selon le nom ────────────────────────
-    $intense_ids = get_posts( [
+    // ── Cherche produits avec "intense" dans le titre (tout le catalogue) ─────
+    $tous = get_posts( array(
         'post_type'      => 'product',
         'posts_per_page' => -1,
         'fields'         => 'ids',
-        'tax_query'      => [ [
-            'taxonomy' => 'product_cat',
-            'field'    => 'term_id',
-            'terms'    => $cats['intense_parent']->term_id,
-        ] ],
-    ] );
+        's'              => 'intense',
+    ) );
 
-    foreach ( $intense_ids as $pid ) {
+    foreach ( $tous as $pid ) {
         $titre   = strtolower( get_the_title( $pid ) );
+        if ( strpos( $titre, 'intense' ) === false ) continue;
         $cible   = ( strpos( $titre, 'spray' ) !== false )
                    ? $cats['intense_spray']->term_id
                    : $cats['intense_parfums']->term_id;
-        $actuels = wp_get_post_terms( $pid, 'product_cat', [ 'fields' => 'ids' ] );
+        $actuels = wp_get_post_terms( $pid, 'product_cat', array( 'fields' => 'ids' ) );
         if ( ! in_array( $cible, $actuels, true ) ) {
-            wp_set_post_terms( $pid, array_merge( $actuels, [ $cible ] ), 'product_cat' );
+            wp_set_post_terms( $pid, array_merge( $actuels, array( $cible ) ), 'product_cat' );
             $label = ( $cible === $cats['intense_spray']->term_id ) ? 'Spray Intense' : 'Parfums Intense';
-            $log[] = get_the_title( $pid ) . ' → ' . $label;
+            $log[] = get_the_title( $pid ) . ' => ' . $label;
         }
     }
 
-    // ── Produits POWER → Packs Parfums Power ─────────────────────────────────
-    $power_ids = get_posts( [
+    // ── Cherche produits avec "power" dans le titre (tout le catalogue) ───────
+    $tous_power = get_posts( array(
         'post_type'      => 'product',
         'posts_per_page' => -1,
         'fields'         => 'ids',
-        'tax_query'      => [ [
-            'taxonomy' => 'product_cat',
-            'field'    => 'term_id',
-            'terms'    => $cats['power_parent']->term_id,
-        ] ],
-    ] );
+        's'              => 'power',
+    ) );
 
-    foreach ( $power_ids as $pid ) {
-        $actuels = wp_get_post_terms( $pid, 'product_cat', [ 'fields' => 'ids' ] );
+    foreach ( $tous_power as $pid ) {
+        $titre = strtolower( get_the_title( $pid ) );
+        if ( strpos( $titre, 'power' ) === false ) continue;
+        $actuels = wp_get_post_terms( $pid, 'product_cat', array( 'fields' => 'ids' ) );
         if ( ! in_array( $cats['power_parfums']->term_id, $actuels, true ) ) {
-            wp_set_post_terms( $pid, array_merge( $actuels, [ $cats['power_parfums']->term_id ] ), 'product_cat' );
-            $log[] = get_the_title( $pid ) . ' → Parfums Power';
+            wp_set_post_terms( $pid, array_merge( $actuels, array( $cats['power_parfums']->term_id ) ), 'product_cat' );
+            $log[] = get_the_title( $pid ) . ' => Parfums Power';
         }
     }
 
-    update_option( 'clo_pack_assign_v1', empty( $log ) ? 'rien_a_assigner' : implode( ' | ', $log ) );
+    update_option( 'clo_pack_assign_v2', empty( $log ) ? 'aucun_produit_trouve' : implode( ' | ', $log ) );
 }
 
-// Notice admin pour afficher le résultat du script
-add_action( 'admin_notices', 'clo_assign_pack_notice_v1' );
-function clo_assign_pack_notice_v1(): void {
-    $result = get_option( 'clo_pack_assign_v1' );
-    if ( ! $result || $result === 'done_notified' ) return;
-    $color = str_starts_with( $result, 'ERREUR' ) ? 'error' : 'success';
-    echo '<div class="notice notice-' . $color . ' is-dismissible"><p><strong>Assignation packs :</strong> ' . esc_html( $result ) . '</p></div>';
-    update_option( 'clo_pack_assign_v1', 'done_notified' );
+// Notice admin persistante (reste visible jusqu\'à fermeture manuelle)
+add_action( 'admin_notices', 'clo_assign_pack_notice_v2' );
+function clo_assign_pack_notice_v2(): void {
+    $result = get_option( 'clo_pack_assign_v2' );
+    if ( ! $result ) return;
+    $color = ( strpos( $result, 'ERREUR' ) === 0 ) ? 'error' : 'success';
+    echo '<div class="notice notice-' . esc_attr( $color ) . ' is-dismissible"><p><strong>Assignation packs v2 :</strong> ' . esc_html( $result ) . '</p></div>';
 }
 

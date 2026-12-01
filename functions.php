@@ -2571,6 +2571,14 @@ function clo_megamenu_ultramodern_css(): void {
 	<?php
 }
 
+// ─── DIAGNOSTIC TEMPORAIRE ───────────────────────────────────────────────────
+add_action( 'admin_notices', 'clo_diag_temp' );
+function clo_diag_temp(): void {
+    if ( ! current_user_can( 'manage_options' ) ) return;
+    $val = get_option( 'clo_pack_assign_v2', 'NON_DEFINIE' );
+    echo '<div class="notice notice-warning"><p><strong>DIAG CLO :</strong> PHP ' . PHP_VERSION . ' — option v2 = ' . esc_html( $val ) . '</p></div>';
+}
+
 // ─── ASSIGNATION PRODUITS → SOUS-CATÉGORIES PACKS (ONE-SHOT v2) ──────────────
 add_action( 'admin_init', 'clo_assign_pack_subcats_v2' );
 function clo_assign_pack_subcats_v2(): void {

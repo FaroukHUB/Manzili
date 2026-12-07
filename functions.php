@@ -2928,13 +2928,7 @@ function clo_fix_packs_megamenu_js(): void {
                 if (!firstLink) return;
                 var text = firstLink.textContent.trim().toLowerCase();
 
-                // 1. Supprimer la colonne Dubai Miraj
-                if (text.indexOf('dubai miraj') !== -1) {
-                    col.remove();
-                    return;
-                }
-
-                // 2. Corriger la colonne Intense
+                // 1. Corriger la colonne Intense
                 if (text.indexOf('intense') !== -1) {
                     var ul = col.querySelector('ul');
                     if (ul) {
@@ -2944,7 +2938,7 @@ function clo_fix_packs_megamenu_js(): void {
                     }
                 }
 
-                // 3. Corriger la colonne Power
+                // 2. Corriger la colonne Power
                 if (text.indexOf('power') !== -1) {
                     var ul = col.querySelector('ul');
                     if (ul) {

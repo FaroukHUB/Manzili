@@ -2884,4 +2884,68 @@ function clo_megamenu_badges_js(): void {
     <?php
 }
 
+// ─── CHECKOUT : PRÉNOM / NOM SÉPARÉS + TÉLÉPHONE OBLIGATOIRE ─────────────────
+//
+// Problème : les clients mettent "Jean Dupont" dans le champ Prénom
+// et n'indiquent pas leur téléphone.
+// Solution :
+//   1. Placeholders explicites sur les champs
+//   2. Validation serveur (bloque si Nom vide ou Téléphone vide)
+//   3. Avertissement live JS : si espace dans Prénom et Nom vide → message rouge
+//
+// ─────────────────────────────────────────────────────────────────────────────
+
+add_filter( 'woocommerce_billing_fields', 'clo_checkout_billing_fields' );
+function clo_checkout_billing_fields( array $fields ): array {
+    $fields['billing_first_name']['placeholder'] = 'Prénom uniquement · ex : Jean';
+    $fields['billing_last_name']['placeholder']  = 'Nom de famille · ex : Dupont';
+    $fields['billing_last_name']['required']     = true;
+    $fields['billing_phone']['required']         = true;
+    $fields['billing_phone']['placeholder']      = 'ex : 06 12 34 56 78';
+    return $fields;
+}
+
+add_action( 'woocommerce_checkout_process', 'clo_validate_checkout_fields' );
+function clo_validate_checkout_fields(): void {
+    $last  = sanitize_text_field( wp_unslash( $_POST['billing_last_name'] ?? '' ) );
+    $phone = sanitize_text_field( wp_unslash( $_POST['billing_phone'] ?? '' ) );
+
+    if ( empty( trim( $last ) ) ) {
+        wc_add_notice( 'Merci de saisir votre <strong>nom de famille</strong> dans le champ « Nom ».', 'error' );
+    }
+    if ( empty( trim( $phone ) ) ) {
+        wc_add_notice( 'Le <strong>numéro de téléphone</strong> est obligatoire pour préparer votre livraison.', 'error' );
+    }
+}
+
+add_action( 'wp_footer', 'clo_checkout_name_hint_js' );
+function clo_checkout_name_hint_js(): void {
+    if ( ! is_checkout() ) return;
+    ?>
+    <script>
+    (function () {
+        document.addEventListener('DOMContentLoaded', function () {
+            var firstInput = document.getElementById('billing_first_name');
+            var lastInput  = document.getElementById('billing_last_name');
+            if (!firstInput || !lastInput) return;
+
+            var hint = document.createElement('p');
+            hint.style.cssText = 'color:#c0392b;font-size:12px;margin:4px 0 0;display:none;';
+            hint.textContent   = 'Merci de mettre uniquement votre prénom ici et votre nom de famille dans le champ « Nom » ci-dessous.';
+            firstInput.parentNode.appendChild(hint);
+
+            firstInput.addEventListener('input', function () {
+                var hasSpace   = this.value.indexOf(' ') !== -1;
+                var lastEmpty  = lastInput.value.trim() === '';
+                hint.style.display = (hasSpace && lastEmpty) ? 'block' : 'none';
+            });
+
+            lastInput.addEventListener('input', function () {
+                if (this.value.trim() !== '') hint.style.display = 'none';
+            });
+        });
+    })();
+    </script>
+    <?php
+}
 

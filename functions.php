@@ -2884,6 +2884,87 @@ function clo_megamenu_badges_js(): void {
     <?php
 }
 
+// ─── CORRECTION MEGA MENU PACKS REVENDEURS ───────────────────────────────────
+//
+// Problème : la colonne "Dubai Miraj" apparaît à tort dans le dropdown
+// "Packs Revendeurs", et les colonnes Intense / Power ont de mauvais liens.
+//
+// Solution codée : JS injecté en footer qui :
+//   1. Supprime la colonne Dubai Miraj du dropdown Packs Revendeurs
+//   2. Replace le contenu des colonnes Intense et Power par les bons liens
+//      (URLs récupérées dynamiquement côté PHP pour être toujours exactes)
+//
+// ─────────────────────────────────────────────────────────────────────────────
+
+add_action( 'wp_footer', 'clo_fix_packs_megamenu_js', 25 );
+function clo_fix_packs_megamenu_js(): void {
+    $intense_parfums = get_term_link( 'packs-parfums-intense', 'product_cat' );
+    $intense_spray   = get_term_link( 'packs-spray-intense',   'product_cat' );
+    $power_parfums   = get_term_link( 'packs-parfums-power',   'product_cat' );
+
+    if ( is_wp_error( $intense_parfums ) || is_wp_error( $intense_spray ) || is_wp_error( $power_parfums ) ) return;
+    ?>
+    <script>
+    (function () {
+        'use strict';
+
+        var INTENSE_PARFUMS = <?php echo wp_json_encode( $intense_parfums ); ?>;
+        var INTENSE_SPRAY   = <?php echo wp_json_encode( $intense_spray ); ?>;
+        var POWER_PARFUMS   = <?php echo wp_json_encode( $power_parfums ); ?>;
+
+        function fixMenu() {
+            // Trouver le menu item de niveau 1 "Packs Revendeurs"
+            var packsItem = null;
+            document.querySelectorAll('#main-nav > ul > li').forEach(function (li) {
+                var a = li.querySelector(':scope > a');
+                if (a && a.textContent.trim().toLowerCase().indexOf('packs revendeurs') !== -1) {
+                    packsItem = li;
+                }
+            });
+            if (!packsItem) return;
+
+            packsItem.querySelectorAll('.nav-dropdown-col').forEach(function (col) {
+                var firstLink = col.querySelector('a');
+                if (!firstLink) return;
+                var text = firstLink.textContent.trim().toLowerCase();
+
+                // 1. Supprimer la colonne Dubai Miraj
+                if (text.indexOf('dubai miraj') !== -1) {
+                    col.remove();
+                    return;
+                }
+
+                // 2. Corriger la colonne Intense
+                if (text.indexOf('intense') !== -1) {
+                    var ul = col.querySelector('ul');
+                    if (ul) {
+                        ul.innerHTML =
+                            '<li><a href="' + INTENSE_PARFUMS + '">Packs Parfums Intense</a></li>' +
+                            '<li><a href="' + INTENSE_SPRAY   + '">Packs Spray Intense</a></li>';
+                    }
+                }
+
+                // 3. Corriger la colonne Power
+                if (text.indexOf('power') !== -1) {
+                    var ul = col.querySelector('ul');
+                    if (ul) {
+                        ul.innerHTML =
+                            '<li><a href="' + POWER_PARFUMS + '">Packs Parfums Power</a></li>';
+                    }
+                }
+            });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', fixMenu);
+        } else {
+            fixMenu();
+        }
+    })();
+    </script>
+    <?php
+}
+
 // ─── CHECKOUT : PRÉNOM / NOM SÉPARÉS + TÉLÉPHONE OBLIGATOIRE ─────────────────
 //
 // Problème : les clients mettent "Jean Dupont" dans le champ Prénom

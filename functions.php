@@ -2720,6 +2720,145 @@ function clo_coffrets_notice_dismiss(): void {
     }
 }
 
+// ─── REMPLISSAGE CLO TEMPLATE COFFRETS ───────────────────────────────────────
+//
+// Script one-shot : active le template CLO sur chaque coffret,
+// remplit les champs intro + faits (contenu factuel),
+// et copie les sections olfactives depuis le parfum individuel existant.
+//
+// ─────────────────────────────────────────────────────────────────────────────
+
+add_action( 'admin_init', 'clo_fill_coffrets_template' );
+function clo_fill_coffrets_template(): void {
+    if ( get_option( 'clo_coffrets_template_done' ) ) return;
+    if ( ! current_user_can( 'manage_woocommerce' ) ) return;
+
+    // ── Helper : trouver un produit parfum individuel par mot-clé ─────────────
+    $find_parfum = function ( string $keyword ): int {
+        $q = new WP_Query( [
+            'post_type'      => 'product',
+            'post_status'    => [ 'publish', 'draft' ],
+            'posts_per_page' => 1,
+            'orderby'        => 'relevance',
+            's'              => $keyword,
+            'tax_query'      => [ [
+                'taxonomy' => 'product_cat',
+                'field'    => 'slug',
+                'terms'    => 'coffrets',
+                'operator' => 'NOT IN',
+            ] ],
+        ] );
+        return ( $q->have_posts() ) ? (int) $q->posts[0]->ID : 0;
+    };
+
+    // ── Helper : lire un meta du parfum source ────────────────────────────────
+    $gm = fn( int $id, string $key ): string => (string) get_post_meta( $id, $key, true );
+
+    // ── Champs à copier tels quels depuis le parfum individuel ────────────────
+    $fields_to_copy = [
+        '_clo_notes_kicker', '_clo_notes_h2', '_clo_notes_intro',
+        '_clo_note_1_index', '_clo_note_1_h3', '_clo_note_1_text',
+        '_clo_note_2_index', '_clo_note_2_h3', '_clo_note_2_text',
+        '_clo_note_3_index', '_clo_note_3_h3', '_clo_note_3_text',
+        '_clo_apply_kicker', '_clo_apply_h2', '_clo_apply_intro',
+        '_clo_step_1_strong', '_clo_step_1_span', '_clo_step_2_strong', '_clo_step_2_span',
+        '_clo_step_3_strong', '_clo_step_3_span', '_clo_step_4_strong', '_clo_step_4_span',
+        '_clo_step_5_strong', '_clo_step_5_span',
+        '_clo_tip_label', '_clo_tip_text',
+        '_clo_night_kicker', '_clo_night_h2', '_clo_night_p',
+        '_clo_season_1_label', '_clo_season_1_text', '_clo_season_2_label', '_clo_season_2_text',
+        '_clo_season_3_label', '_clo_season_3_text', '_clo_season_4_label', '_clo_season_4_text',
+        '_clo_guide_kicker', '_clo_guide_h2', '_clo_guide_intro',
+        '_clo_guide_1_icon', '_clo_guide_1_h3', '_clo_guide_1_text',
+        '_clo_guide_2_icon', '_clo_guide_2_h3', '_clo_guide_2_text',
+        '_clo_guide_3_icon', '_clo_guide_3_h3', '_clo_guide_3_text',
+        '_clo_guide_4_icon', '_clo_guide_4_h3', '_clo_guide_4_text',
+        '_clo_forwho_kicker', '_clo_forwho_h2', '_clo_forwho_p',
+        '_clo_check_1', '_clo_check_2', '_clo_check_3',
+        '_clo_check_4', '_clo_check_5', '_clo_check_6',
+        '_clo_honest_label', '_clo_honest_text',
+        '_clo_faq_kicker', '_clo_faq_h2', '_clo_faq_intro',
+        '_clo_faq_1_q', '_clo_faq_1_a', '_clo_faq_2_q', '_clo_faq_2_a',
+        '_clo_faq_3_q', '_clo_faq_3_a', '_clo_faq_4_q', '_clo_faq_4_a',
+        '_clo_faq_5_q', '_clo_faq_5_a', '_clo_faq_6_q', '_clo_faq_6_a',
+        '_clo_faq_7_q', '_clo_faq_7_a', '_clo_faq_8_q', '_clo_faq_8_a',
+        '_clo_disc_h2', '_clo_disc_p',
+        '_clo_link_1_text', '_clo_link_1_href', '_clo_link_2_text', '_clo_link_2_href',
+        '_clo_disclaimer',
+    ];
+
+    // ── Définition des 10 coffrets ────────────────────────────────────────────
+    // keyword = mot-clé pour trouver le parfum source ; type = gel_douche | brume
+    $coffrets = [
+        [ 'name' => 'Coffret Bakara + Gel Douche',              'keyword' => 'Bakara',            'type' => 'gel' ],
+        [ 'name' => 'Coffret Mula + Gel Douche',                'keyword' => 'Mula',              'type' => 'gel' ],
+        [ 'name' => "Coffret Princesse d'Arabie + Gel Douche",  'keyword' => "Princesse d'Arabie",'type' => 'gel' ],
+        [ 'name' => 'Coffret Infini + Gel Douche',              'keyword' => 'Infini',            'type' => 'gel' ],
+        [ 'name' => 'Coffret Aïsha + Gel Douche',               'keyword' => 'Aïsha',             'type' => 'gel' ],
+        [ 'name' => 'Coffret Savane + Gel Douche',              'keyword' => 'Savane',            'type' => 'gel' ],
+        [ 'name' => 'Coffret Raya + Gel Douche',                'keyword' => 'Raya',              'type' => 'gel' ],
+        [ 'name' => "Coffret Princesse d'Arabie + Brume",       'keyword' => "Princesse d'Arabie",'type' => 'brume' ],
+        [ 'name' => 'Coffret Aïsha + Brume',                    'keyword' => 'Aïsha',             'type' => 'brume' ],
+        [ 'name' => "Coffret Cherry's + Brume",                 'keyword' => "Cherry",            'type' => 'brume' ],
+    ];
+
+    foreach ( $coffrets as $data ) {
+        // Trouver le produit coffret créé en brouillon
+        $coffret_q = new WP_Query( [
+            'post_type'      => 'product',
+            'post_status'    => [ 'publish', 'draft' ],
+            'posts_per_page' => 1,
+            'title'          => $data['name'],
+        ] );
+        if ( ! $coffret_q->have_posts() ) continue;
+        $coffret_id = (int) $coffret_q->posts[0]->ID;
+
+        // Contenu factuel selon type
+        $contenu   = $data['type'] === 'gel'
+            ? '1 Eau de Parfum 100ml + 1 Gel Douche 250ml'
+            : '1 Eau de Parfum 100ml + 1 Brume Corps & Cheveux 250ml';
+        $h2_coffret = $data['type'] === 'gel'
+            ? 'Coffret Cadeau Parfum + Gel Douche'
+            : 'Coffret Cadeau Parfum + Brume Corps & Cheveux';
+        $lead = $data['type'] === 'gel'
+            ? "Un duo exclusif pour prolonger votre fragrance du matin au soir : l'Eau de Parfum Collection Privée L'Original accompagnée de son gel douche assorti."
+            : "Un duo exclusif pour envelopper votre peau de votre fragrance préférée : l'Eau de Parfum Collection Privée L'Original accompagnée de sa brume corps & cheveux assortie.";
+        $meta_desc = $data['name'] . ' – ' . $contenu . '. Collection Privée L\'Original, Paris.';
+
+        // ── Remplir les champs intro (factuel) ───────────────────────────────
+        update_post_meta( $coffret_id, '_clo_enabled',    '1' );
+        update_post_meta( $coffret_id, '_clo_kicker',     "Collection Privée L'Original" );
+        update_post_meta( $coffret_id, '_clo_intro_h2',   $h2_coffret );
+        update_post_meta( $coffret_id, '_clo_lead',       $lead );
+        update_post_meta( $coffret_id, '_clo_intro_p2',   '' );
+        // Caractéristiques
+        update_post_meta( $coffret_id, '_clo_fact_1_label', 'Contenu' );
+        update_post_meta( $coffret_id, '_clo_fact_1_value', $contenu );
+        update_post_meta( $coffret_id, '_clo_fact_2_label', 'Format' );
+        update_post_meta( $coffret_id, '_clo_fact_2_value', 'Coffret cadeau' );
+        update_post_meta( $coffret_id, '_clo_fact_3_label', 'Marque' );
+        update_post_meta( $coffret_id, '_clo_fact_3_value', "Collection Privée L'Original" );
+        update_post_meta( $coffret_id, '_clo_fact_4_label', 'Origine' );
+        update_post_meta( $coffret_id, '_clo_fact_4_value', 'Paris' );
+
+        // ── RankMath SEO ─────────────────────────────────────────────────────
+        update_post_meta( $coffret_id, 'rank_math_description', $meta_desc );
+
+        // ── Copier les sections olfactives depuis le parfum source ────────────
+        $parfum_id = $find_parfum( $data['keyword'] );
+        if ( $parfum_id ) {
+            foreach ( $fields_to_copy as $field ) {
+                $val = $gm( $parfum_id, $field );
+                if ( $val !== '' ) {
+                    update_post_meta( $coffret_id, $field, $val );
+                }
+            }
+        }
+    }
+
+    update_option( 'clo_coffrets_template_done', true );
+}
+
 // ─── BADGES MEGA MENU (injection JS) ─────────────────────────────────────────
 add_action( 'wp_footer', 'clo_megamenu_badges_js', 20 );
 function clo_megamenu_badges_js(): void {

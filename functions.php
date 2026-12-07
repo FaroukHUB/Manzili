@@ -2584,6 +2584,142 @@ function clo_megamenu_ultramodern_css(): void {
 	<?php
 }
 
+// ─── CRÉATION COFFRETS + PACKS REVENDEURS COFFRETS ───────────────────────────
+//
+// Phase 1 : crée les 10 coffrets en BROUILLON (à compléter : prix, images, puis publier)
+// Phase 2 : crée les packs revendeurs coffrets (3, 5, 10 pcs) en BROUILLON
+// Script one-shot : chaque phase ne tourne qu'une seule fois.
+//
+// ─────────────────────────────────────────────────────────────────────────────
+
+add_action( 'admin_init', 'clo_create_coffrets_phase1' );
+function clo_create_coffrets_phase1(): void {
+    if ( get_option( 'clo_coffrets_phase1_done' ) ) return;
+    if ( ! current_user_can( 'manage_woocommerce' ) ) return;
+
+    // ── Trouver la catégorie "Coffrets" ──────────────────────────────────────
+    $coffrets_term = get_term_by( 'slug', 'coffrets', 'product_cat' );
+    $cat_ids       = $coffrets_term ? [ $coffrets_term->term_id ] : [];
+
+    // ── Liste des coffrets à créer ───────────────────────────────────────────
+    // Descriptions : uniquement les faits visibles sur l'emballage.
+    $gel   = '1 Eau de Parfum 100ml + 1 Gel Douche 250ml – Collection Privée L\'Original.';
+    $brume = '1 Eau de Parfum 100ml + 1 Brume Corps & Cheveux 250ml – Collection Privée L\'Original.';
+
+    $coffrets = [
+        [ 'name' => 'Coffret Bakara + Gel Douche',              'short' => $gel   ],
+        [ 'name' => 'Coffret Mula + Gel Douche',                'short' => $gel   ],
+        [ 'name' => 'Coffret Princesse d\'Arabie + Gel Douche', 'short' => $gel   ],
+        [ 'name' => 'Coffret Infini + Gel Douche',              'short' => $gel   ],
+        [ 'name' => 'Coffret Aïsha + Gel Douche',               'short' => $gel   ],
+        [ 'name' => 'Coffret Savane + Gel Douche',              'short' => $gel   ],
+        [ 'name' => 'Coffret Raya + Gel Douche',                'short' => $gel   ],
+        [ 'name' => 'Coffret Princesse d\'Arabie + Brume',      'short' => $brume ],
+        [ 'name' => 'Coffret Aïsha + Brume',                    'short' => $brume ],
+        [ 'name' => 'Coffret Cherry\'s + Brume',                'short' => $brume ],
+    ];
+
+    foreach ( $coffrets as $data ) {
+        $product = new WC_Product_Simple();
+        $product->set_name( $data['name'] );
+        $product->set_status( 'draft' );
+        $product->set_short_description( $data['short'] );
+        $product->set_description( '' );
+        if ( ! empty( $cat_ids ) ) {
+            $product->set_category_ids( $cat_ids );
+        }
+        $product->save();
+    }
+
+    update_option( 'clo_coffrets_phase1_done', true );
+}
+
+add_action( 'admin_init', 'clo_create_coffrets_phase2' );
+function clo_create_coffrets_phase2(): void {
+    if ( get_option( 'clo_coffrets_phase2_done' ) ) return;
+    if ( ! current_user_can( 'manage_woocommerce' ) ) return;
+
+    // ── Trouver / créer la catégorie "Packs Coffrets" sous "Packs Revendeurs" ─
+    $parent_term = get_term_by( 'slug', 'packs-revendeurs', 'product_cat' );
+    $parent_id   = $parent_term ? $parent_term->term_id : 0;
+
+    $packs_term = get_term_by( 'slug', 'packs-coffrets', 'product_cat' );
+    if ( ! $packs_term ) {
+        $inserted   = wp_insert_term( 'Packs Coffrets', 'product_cat', [
+            'slug'   => 'packs-coffrets',
+            'parent' => $parent_id,
+        ] );
+        $packs_cat_id = is_wp_error( $inserted ) ? 0 : $inserted['term_id'];
+    } else {
+        $packs_cat_id = $packs_term->term_id;
+    }
+
+    $cat_ids = $packs_cat_id ? [ $packs_cat_id ] : [];
+
+    // ── Liste des coffrets disponibles dans le sélecteur ────────────────────
+    $parfums_list = implode( ', ', [
+        'Coffret Bakara + Gel Douche',
+        'Coffret Mula + Gel Douche',
+        "Coffret Princesse d'Arabie + Gel Douche",
+        'Coffret Infini + Gel Douche',
+        'Coffret Aïsha + Gel Douche',
+        'Coffret Savane + Gel Douche',
+        'Coffret Raya + Gel Douche',
+        "Coffret Princesse d'Arabie + Brume",
+        'Coffret Aïsha + Brume',
+        "Coffret Cherry's + Brume",
+    ] );
+
+    // ── Packs à créer (tailles) ──────────────────────────────────────────────
+    $packs = [
+        [ 'name' => 'Pack Revendeurs Coffrets – 3 pcs',  'qty' => 3  ],
+        [ 'name' => 'Pack Revendeurs Coffrets – 5 pcs',  'qty' => 5  ],
+        [ 'name' => 'Pack Revendeurs Coffrets – 10 pcs', 'qty' => 10 ],
+    ];
+
+    foreach ( $packs as $data ) {
+        $product = new WC_Product_Simple();
+        $product->set_name( $data['name'] );
+        $product->set_status( 'draft' );
+        $product->set_short_description(
+            'Pack revendeur de ' . $data['qty'] . ' coffrets à choisir parmi la gamme Collection Privée L\'Original.'
+        );
+        $product->set_description( '' );
+        if ( ! empty( $cat_ids ) ) {
+            $product->set_category_ids( $cat_ids );
+        }
+        $id = $product->save();
+        // Méta du sélecteur (système existant)
+        update_post_meta( $id, '_pack_quantity', $data['qty'] );
+        update_post_meta( $id, '_pack_parfums',  $parfums_list );
+    }
+
+    update_option( 'clo_coffrets_phase2_done', true );
+}
+
+// ─── NOTICE ADMIN : confirmation création coffrets ────────────────────────────
+add_action( 'admin_notices', 'clo_coffrets_creation_notice' );
+function clo_coffrets_creation_notice(): void {
+    $p1 = get_option( 'clo_coffrets_phase1_done' );
+    $p2 = get_option( 'clo_coffrets_phase2_done' );
+    if ( ! $p1 && ! $p2 ) return;
+    if ( get_option( 'clo_coffrets_notice_dismissed' ) ) return;
+
+    $dismiss_url = add_query_arg( 'clo_dismiss_coffrets', '1' );
+    echo '<div class="notice notice-success is-dismissible"><p>';
+    if ( $p1 ) echo '<strong>✅ Coffrets créés en brouillon</strong> – Allez dans Produits pour ajouter prix et images, puis publier. ';
+    if ( $p2 ) echo '<strong>✅ Packs Revendeurs Coffrets créés en brouillon</strong> (3, 5, 10 pcs) dans la catégorie "Packs Coffrets". ';
+    echo '<a href="' . esc_url( $dismiss_url ) . '">Masquer ce message</a>';
+    echo '</p></div>';
+}
+
+add_action( 'admin_init', 'clo_coffrets_notice_dismiss' );
+function clo_coffrets_notice_dismiss(): void {
+    if ( isset( $_GET['clo_dismiss_coffrets'] ) ) {
+        update_option( 'clo_coffrets_notice_dismissed', true );
+    }
+}
+
 // ─── BADGES MEGA MENU (injection JS) ─────────────────────────────────────────
 add_action( 'wp_footer', 'clo_megamenu_badges_js', 20 );
 function clo_megamenu_badges_js(): void {

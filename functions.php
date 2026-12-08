@@ -2901,9 +2901,27 @@ function clo_fix_packs_megamenu_js(): void {
     $intense_parfums = get_term_link( 'packs-parfums-intense', 'product_cat' );
     $intense_spray   = get_term_link( 'packs-spray-intense',   'product_cat' );
     $power_parfums   = get_term_link( 'packs-parfums-power',   'product_cat' );
+    $packs_coffrets  = get_term_link( 'packs-coffrets',        'product_cat' );
 
     if ( is_wp_error( $intense_parfums ) || is_wp_error( $intense_spray ) || is_wp_error( $power_parfums ) ) return;
+
+    $coffrets_url = ! is_wp_error( $packs_coffrets ) ? $packs_coffrets : '';
     ?>
+    <style>
+    /* Fond doré sur le lien Packs Revendeurs dans la nav */
+    #main-nav > ul > li.clo-packs-gold > a {
+        background-color: #c9a84c !important;
+        color: #1a1510 !important;
+        font-weight: 600 !important;
+        border-radius: 3px;
+        padding-left: 0.85em !important;
+        padding-right: 0.85em !important;
+    }
+    #main-nav > ul > li.clo-packs-gold > a:hover {
+        background-color: #b8952d !important;
+        color: #fff !important;
+    }
+    </style>
     <script>
     (function () {
         'use strict';
@@ -2911,9 +2929,10 @@ function clo_fix_packs_megamenu_js(): void {
         var INTENSE_PARFUMS = <?php echo wp_json_encode( $intense_parfums ); ?>;
         var INTENSE_SPRAY   = <?php echo wp_json_encode( $intense_spray ); ?>;
         var POWER_PARFUMS   = <?php echo wp_json_encode( $power_parfums ); ?>;
+        var COFFRETS_URL    = <?php echo wp_json_encode( $coffrets_url ); ?>;
 
         function fixMenu() {
-            // Trouver le menu item de niveau 1 "Packs Revendeurs"
+            // Trouver le <li> "Packs Revendeurs" dans la nav principale
             var packsItem = null;
             document.querySelectorAll('#main-nav > ul > li').forEach(function (li) {
                 var a = li.querySelector(':scope > a');
@@ -2923,28 +2942,55 @@ function clo_fix_packs_megamenu_js(): void {
             });
             if (!packsItem) return;
 
+            // 1. Fond doré sur le lien Packs Revendeurs
+            packsItem.classList.add('clo-packs-gold');
+
+            // 2. Corriger les colonnes du mega menu
             packsItem.querySelectorAll('.nav-dropdown-col').forEach(function (col) {
                 var firstLink = col.querySelector('a');
                 if (!firstLink) return;
                 var text = firstLink.textContent.trim().toLowerCase();
+                var ul   = col.querySelector('ul');
+                if (!ul) return;
 
-                // 1. Corriger la colonne Intense
-                if (text.indexOf('intense') !== -1) {
-                    var ul = col.querySelector('ul');
-                    if (ul) {
-                        ul.innerHTML =
-                            '<li><a href="' + INTENSE_PARFUMS + '">Packs Parfums Intense</a></li>' +
-                            '<li><a href="' + INTENSE_SPRAY   + '">Packs Spray Intense</a></li>';
-                    }
-                }
+                // Colonne Dubai : renommer l'en-tête, égaliser Dubai Miraj + Parfums Dubai
+                if (text.indexOf('dubai') !== -1) {
+                    var links           = ul.querySelectorAll('a');
+                    var dubaiMirajUrl   = links[0] ? links[0].getAttribute('href') : '#';
+                    var parfumsDubaiUrl = links[1] ? links[1].getAttribute('href') : '#';
+                    ul.innerHTML =
+                        '<li class="nav-title"><a href="' + dubaiMirajUrl + '">Packs Dubai</a></li>' +
+                        '<li><a href="' + dubaiMirajUrl   + '">Dubai Miraj</a></li>' +
+                        '<li><a href="' + parfumsDubaiUrl + '">Parfums Dubai</a></li>';
 
-                // 2. Corriger la colonne Power
-                if (text.indexOf('power') !== -1) {
-                    var ul = col.querySelector('ul');
-                    if (ul) {
-                        ul.innerHTML =
-                            '<li><a href="' + POWER_PARFUMS + '">Packs Parfums Power</a></li>';
+                // Colonne L'Original : ajouter Packs Coffrets à la fin
+                } else if (text.indexOf('original') !== -1) {
+                    if (COFFRETS_URL && !ul.querySelector('a[href*="packs-coffrets"]')) {
+                        var li = document.createElement('li');
+                        li.innerHTML = '<a href="' + COFFRETS_URL + '">Packs Coffrets</a>';
+                        ul.appendChild(li);
                     }
+
+                // Colonne Intense : garder l'en-tête, corriger les sous-éléments
+                } else if (text.indexOf('intense') !== -1) {
+                    var headerLi = ul.querySelector('li:first-child');
+                    ul.innerHTML = '';
+                    if (headerLi) ul.appendChild(headerLi);
+                    var li1 = document.createElement('li');
+                    li1.innerHTML = '<a href="' + INTENSE_PARFUMS + '">Packs Parfums Intense</a>';
+                    var li2 = document.createElement('li');
+                    li2.innerHTML = '<a href="' + INTENSE_SPRAY + '">Packs Spray Intense</a>';
+                    ul.appendChild(li1);
+                    ul.appendChild(li2);
+
+                // Colonne Power : garder l'en-tête, corriger le sous-élément
+                } else if (text.indexOf('power') !== -1) {
+                    var headerLi = ul.querySelector('li:first-child');
+                    ul.innerHTML = '';
+                    if (headerLi) ul.appendChild(headerLi);
+                    var li1 = document.createElement('li');
+                    li1.innerHTML = '<a href="' + POWER_PARFUMS + '">Packs Parfums Power</a>';
+                    ul.appendChild(li1);
                 }
             });
         }
